@@ -8,6 +8,7 @@ Some motherboards have 'CSM' or 'legacy' boot options to fix this problem but it
 UefiSeven installs a minimal Int10h handler in the memory before Windows boots up so that the boot process do not fail because of the missing interrupt.
 
 UefiSeven also contains a hack to enable screen output on hardwares that do not natively support 1024x768 as is needed by Windows Installer.
+On screens that are bigger than that, such as 1366x768 and 1440x900 panels of Early 2015 MacBook Air, Windows is shown in the center of the screen until a native graphics driver is installed.
 Int10h handler comes with a macro, when enabled before compiling, that will enable serial console output which can be used to debug the handler itself.
 
 ## Usage instructions
@@ -24,13 +25,30 @@ Settings can be applied by placing UefiSeven.ini file in the directory containin
 Refer to the sample configuration file for available options.
 
 ## Build instructions
-    git clone https://git.mananet.net/manatails/uefiseven
+Requires an [edk2](https://github.com/tianocore/edk2) tree. All packages that were removed from edk2 are included here, so recent versions work as well.
+
+    git clone https://github.com/iscle/uefiseven
     (Copy or symlink UefiSevenPkg and IntelFrameworkPkg to the edk2 directory)
     source ./edksetup.sh
     make -C BaseTools/
-    ./MdeModulePkg/Application/UefiSeven/Int10hHandler.sh ; Regenerate Int10h assembly. Optional
-    build -a X64 -t GCC49 -b RELEASE -p UefiSevenPkg/UefiSevenPkg.dsc --conf=UefiSevenPkg/Conf
-    
+    ./UefiSevenPkg/Platform/UefiSeven/Int10hHandler.sh ; Regenerate Int10h assembly. Optional
+    build -a X64 -t GCC -b RELEASE -p UefiSevenPkg/UefiSevenPkg.dsc
+
+Use `-t GCC5` with edk2-stable202511 and older. The binary is placed in `Build/UefiSeven/RELEASE_GCC/X64/UefiSeven.efi`, rename it to `bootx64.efi`.
+
+## Changes
+### 1.31
+* Do not show a warning and wait for Enter on screens that do not support 1024x768 but are bigger than that
+* Show Windows in the center of such screens again instead of the top left corner, and clear the rest of the screen
+* Fix detection of write-protected VGA ROM memory in optimized builds, which left the Int10h handler uninstalled
+* Int10h handler reports unknown functions and modes as unsupported instead of hanging, and accepts requests to preserve display memory
+* Report all fields of VESA mode information instead of leaving garbage in some of them
+* Refuse to use framebuffers that VESA can not describe, such as those above 4GB
+* Fix use of an uninitialized handle if Windows Boot Manager could not be loaded, and report the failure to the firmware
+* Pass load options on to Windows Boot Manager
+* Do not clear the list of video modes off the screen in verbose mode
+* Fix build with current edk2
+
 ## Credits
 * Original VgaShim project
 * OVMF project
