@@ -9,6 +9,9 @@
   BUILD_TARGETS           = RELEASE|DEBUG
   SKUID_IDENTIFIER        = DEFAULT
   DSC_SPECIFICATION       = 0x00010006
+  OUTPUT_DIRECTORY        = Build/UefiSeven
+
+!include MdePkg/MdeLibs.dsc.inc
 
 [LibraryClasses]
   BaseLib|MdePkg/Library/BaseLib/BaseLib.inf
@@ -33,7 +36,7 @@
   UefiLib|MdePkg/Library/UefiLib/UefiLib.inf
   UefiRuntimeServicesTableLib|MdePkg/Library/UefiRuntimeServicesTableLib/UefiRuntimeServicesTableLib.inf
 
-  IniParsingLib|SignedCapsulePkg/Library/IniParsingLib/IniParsingLib.inf
+  IniParsingLib|UefiSevenPkg/Library/IniParsingLib/IniParsingLib.inf
 
 [Components]
   UefiSevenPkg/Platform/UefiSeven/UefiSeven.inf

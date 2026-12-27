@@ -32,20 +32,18 @@
 
 [Packages]
   IntelFrameworkPkg/IntelFrameworkPkg.dec
-  MdeModulePkg/MdeModulePkg.dec
   MdePkg/MdePkg.dec
-  OvmfPkg/OvmfPkg.dec
-  SignedCapsulePkg/SignedCapsulePkg.dec
   UefiCpuPkg/UefiCpuPkg.dec
   UefiSevenPkg/UefiSevenPkg.dec
 
 [LibraryClasses]
+  BaseLib
   BaseMemoryLib
   DevicePathLib
   IniParsingLib
-  IoLib
   MemoryAllocationLib
   MtrrLib
+  PrintLib
   UefiApplicationEntryPoint
   UefiBootServicesTableLib
   UefiLib
@@ -58,6 +56,8 @@
   gBcdWindowsBootmgrGuid
 
 [Protocols]
+  gEfiGraphicsOutputProtocolGuid        ## CONSUMES
+  gEfiUgaDrawProtocolGuid               ## CONSUMES
   gEfiLegacyRegionProtocolGuid          ## CONSUMES
   gEfiLegacyRegion2ProtocolGuid         ## CONSUMES
   gEfiLoadedImageProtocolGuid           ## CONSUMES
