@@ -361,6 +361,9 @@ FileRead (
     return EFI_INVALID_PARAMETER;
   }
 
+  *FileContents = NULL;
+  *FileBytes    = 0;
+
   // Try to open file for reading.
   Status = VolumeRoot->Open (VolumeRoot, &File, FilePath, EFI_FILE_MODE_READ, 0);
   if (EFI_ERROR (Status)) {
@@ -430,12 +433,12 @@ CheckBootMgrGuid (
 
   Status = EFI_UNSUPPORTED;
 
-  if ((ImageBase == NULL) || (ImageSize == 0)) {
+  if ((ImageBase == NULL) || (ImageSize < sizeof (EFI_GUID))) {
     return Status;
   }
 
   for (Address = ImageBase;
-    Address < ImageBase + ImageSize - sizeof (EFI_GUID);
+    Address <= ImageBase + ImageSize - sizeof (EFI_GUID);
     Address += sizeof (VOID *)
     )
   {
@@ -458,7 +461,7 @@ Launch (
 {
   EFI_STATUS                  Status;
   EFI_DEVICE_PATH_PROTOCOL    *FilePathOnDevice;
-  EFI_HANDLE                  FileImageHandle;
+  EFI_HANDLE                  FileImageHandle = NULL;
   EFI_LOADED_IMAGE_PROTOCOL   *FileImageInfo;
   CHAR16                      *FilePathOnDeviceText;
 
@@ -472,6 +475,9 @@ Launch (
   FilePathOnDevice      = FileDevicePath (mUefiSevenImageInfo->DeviceHandle, FilePath);
   FilePathOnDeviceText  = ConvertDevicePathToText (FilePathOnDevice, TRUE, FALSE);
   Status = gBS->LoadImage (TRUE, mUefiSevenImage, FilePathOnDevice, NULL, 0, &FileImageHandle);
+  if (FilePathOnDevice != NULL) {
+    FreePool (FilePathOnDevice);
+  }
   if (EFI_ERROR (Status)) {
     PrintError (L"Unable to load '%s' (error: %r)\n", FilePathOnDeviceText, Status);
   } else {
@@ -480,6 +486,13 @@ Launch (
   }
   if (FilePathOnDeviceText != NULL) {
     FreePool (FilePathOnDeviceText);
+  }
+  if (EFI_ERROR (Status)) {
+    // The image may have been loaded but not allowed to start by Secure Boot
+    if ((Status == EFI_SECURITY_VIOLATION) && (FileImageHandle != NULL)) {
+      gBS->UnloadImage (FileImageHandle);
+    }
+    return Status;
   }
 
   //
@@ -497,6 +510,12 @@ Launch (
   } else {
     PrintDebug (L"File matches an EFI loader signature\n");
   }
+
+  //
+  // Pass our own load options on, they are meant for Windows Boot Manager.
+  //
+  FileImageInfo->LoadOptions      = mUefiSevenImageInfo->LoadOptions;
+  FileImageInfo->LoadOptionsSize  = mUefiSevenImageInfo->LoadOptionsSize;
 
   if (WaitForEnterCallback != NULL) {
     WaitForEnterCallback (TRUE);

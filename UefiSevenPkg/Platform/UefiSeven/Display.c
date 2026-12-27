@@ -291,26 +291,36 @@ SwitchVideoMode (
   gST->ConOut->ClearScreen (gST->ConOut);
 
   if (!MatchFound) {
-    PrintError (L"Resolution %ux%u not supported.\n", Width, Height);
+    // Callers decide whether this is a problem
+    PrintDebug (L"Resolution %ux%u not supported.\n", Width, Height);
+    Status = EFI_UNSUPPORTED;
   }
 
   return Status;
 }
 
 
+/**
+  Makes the current video mode look as if it had the specified resolution
+  to anyone who asks the graphics adapter about it, which is what makes
+  Windows accept it. The image ends up in the top left corner of the screen.
+
+  Horizontal and vertical resolution in mDisplayInfo are left intact so that
+  the real size of the screen can still be used to center images on it.
+
+  @param[in] Width      Desired screen width.
+  @param[in] Height     Desired screen height.
+
+  @retval EFI_SUCCESS   Video mode information was changed.
+  @retval other         No graphics adapter available or it is not supported.
+**/
 EFI_STATUS
 ForceVideoModeHack (
   IN UINTN  Width,
   IN UINTN  Height
   )
 {
-  EFI_STATUS    Status = EFI_DEVICE_ERROR;
-  UINT32        OrigHorizontalResolution;
-  UINT32        OrigVerticalResolution;
   UINT32        OrigPixelsPerScanLine;
-  UINT32        OrigFrameBufferSize;
-  UINT32        NewHorizontalResolution;
-  UINT32        NewVerticalResolution;
   UINT32        NewPixelsPerScanLine;
   UINT32        NewFrameBufferSize;
   UINT32        ScanlineScale = 1;
@@ -329,40 +339,33 @@ ForceVideoModeHack (
     return EFI_UNSUPPORTED;
   }
 
-  // Save old settings
-  OrigHorizontalResolution  = mDisplayInfo.GOP->Mode->Info->HorizontalResolution;
-  OrigVerticalResolution    = mDisplayInfo.GOP->Mode->Info->VerticalResolution;
   OrigPixelsPerScanLine     = mDisplayInfo.GOP->Mode->Info->PixelsPerScanLine;
-  OrigFrameBufferSize       = (UINT32)mDisplayInfo.GOP->Mode->FrameBufferSize;
-
-  NewHorizontalResolution   = (UINT32)Width;
-  NewVerticalResolution     = (UINT32)Height;
+  if (OrigPixelsPerScanLine == 0) {
+    return EFI_UNSUPPORTED;
+  }
 
   while ((OrigPixelsPerScanLine * ScanlineScale) < Width) {
     ScanlineScale++;
   }
 
   NewPixelsPerScanLine      = OrigPixelsPerScanLine * ScanlineScale; // Should be bigger than HorizontalResolution
-  NewFrameBufferSize        = NewPixelsPerScanLine * NewVerticalResolution * 4; // PixelsPerScanLine * VerticalResolution * 4
+  NewFrameBufferSize        = NewPixelsPerScanLine * (UINT32)Height * 4; // PixelsPerScanLine * VerticalResolution * 4
 
-  mDisplayInfo.GOP->Mode->Info->HorizontalResolution = NewHorizontalResolution;
-  mDisplayInfo.GOP->Mode->Info->VerticalResolution   = NewVerticalResolution;
+  mDisplayInfo.GOP->Mode->Info->HorizontalResolution = (UINT32)Width;
+  mDisplayInfo.GOP->Mode->Info->VerticalResolution   = (UINT32)Height;
   //mDisplayInfo.GOP->Mode->Info->PixelFormat = 1;
   mDisplayInfo.GOP->Mode->Info->PixelsPerScanLine    = NewPixelsPerScanLine;
 
   mDisplayInfo.GOP->Mode->FrameBufferSize = NewFrameBufferSize;
 
-  // Refresh mDisplayInfo
-  mDisplayInfo.HorizontalResolution  = mDisplayInfo.GOP->Mode->Info->HorizontalResolution;
-  mDisplayInfo.VerticalResolution    = mDisplayInfo.GOP->Mode->Info->VerticalResolution;
-  mDisplayInfo.PixelFormat           = mDisplayInfo.GOP->Mode->Info->PixelFormat;
-  mDisplayInfo.PixelsPerScanLine     = mDisplayInfo.GOP->Mode->Info->PixelsPerScanLine;
-  mDisplayInfo.FrameBufferBase       = mDisplayInfo.GOP->Mode->FrameBufferBase;
-  mDisplayInfo.FrameBufferSize       = mDisplayInfo.GOP->Mode->FrameBufferSize;
+  // Scan line may have been scaled up on screens narrower than desired.
+  // Do not touch resolution, see above.
+  mDisplayInfo.PixelsPerScanLine     = NewPixelsPerScanLine;
+  if (mDisplayInfo.FrameBufferSize < NewFrameBufferSize) {
+    mDisplayInfo.FrameBufferSize     = NewFrameBufferSize;
+  }
 
-  gST->ConOut->ClearScreen (gST->ConOut);
-
-  return Status;
+  return EFI_SUCCESS;
 }
 
 
@@ -431,6 +434,29 @@ MatchCurrentResolution (
   }
 
   return FALSE;
+}
+
+
+/**
+  Checks if an image of the specified size fits on screen in the currently
+  running video mode. Initializes adapters if they have not yet been detected.
+
+  @param[in] Width      Image width.
+  @param[in] Height     Image height.
+
+  @retval TRUE          Screen is at least as big as the image.
+  @retval FALSE         Screen is smaller or no graphics adapter available.
+
+**/
+BOOLEAN
+IsCurrentResolutionAtLeast (
+  IN UINTN  Width,
+  IN UINTN  Height
+  )
+{
+  return !EFI_ERROR (EnsureDisplayAvailable ())
+    && (mDisplayInfo.HorizontalResolution >= Width)
+    && (mDisplayInfo.VerticalResolution >= Height);
 }
 
 

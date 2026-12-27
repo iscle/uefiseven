@@ -66,6 +66,7 @@ ShimVesaInformation (
   UINT8                 *BufferPtr;
   UINT32                HorizontalOffsetPx;
   UINT32                VerticalOffsetPx;
+  UINT32                BytesPerScanLine;
   EFI_PHYSICAL_ADDRESS  FrameBufferBaseWithOffset;
 
   if ((StartAddress == 0) || (EndAddress == NULL)) {
@@ -81,9 +82,40 @@ ShimVesaInformation (
   }
 
   //
+  // Center visible image on screen using framebuffer offset. Screens that
+  // are smaller than the image in a given direction are not offset in it.
+  //
+  HorizontalOffsetPx        = (mDisplayInfo.HorizontalResolution > VESA_WIDTH)
+                                ? (mDisplayInfo.HorizontalResolution - VESA_WIDTH) / 2
+                                : 0;
+  VerticalOffsetPx          = (mDisplayInfo.VerticalResolution > VESA_HEIGHT)
+                                ? (mDisplayInfo.VerticalResolution - VESA_HEIGHT) / 2
+                                : 0;
+  BytesPerScanLine          = mDisplayInfo.PixelsPerScanLine * 4;   // 4 bytes per pixel
+  FrameBufferBaseWithOffset = mDisplayInfo.FrameBufferBase
+                                + MultU64x32 (BytesPerScanLine, VerticalOffsetPx)
+                                + HorizontalOffsetPx * 4;           // 4 bytes per pixel
+
+  //
+  // VESA can only describe a linear framebuffer which lies entirely
+  // below 4GB and whose scan lines are shorter than 64KB.
+  //
+  if ((mDisplayInfo.FrameBufferBase == 0)
+    || (FrameBufferBaseWithOffset + MultU64x32 (BytesPerScanLine, VESA_HEIGHT) > SIZE_4GB)
+    || (BytesPerScanLine > MAX_UINT16)
+    )
+  {
+    PrintError (L"Framebuffer at %lx (%u bytes per line) can not be used with VESA\n",
+      mDisplayInfo.FrameBufferBase, BytesPerScanLine);
+    return EFI_UNSUPPORTED;
+  }
+
+  //
   // VESA general information.
   //
   VbeInfoFull = (VBE_INFO *)(UINTN)StartAddress;
+  // Clear padding opcodes so that no garbage is reported to Windows
+  ZeroMem (VbeInfoFull, sizeof (VBE_INFO) + sizeof (VBE_MODE_INFO));
   VbeInfo   = &VbeInfoFull->Base;
   BufferPtr = VbeInfoFull->Buffer;
   CopyMem (VbeInfo->Signature, "VESA", 4);
@@ -125,19 +157,10 @@ ShimVesaInformation (
   //
   // Resolution.
   //
-  VbeModeInfo->Width                    = 1024;   // as expected by Windows installer
-  VbeModeInfo->Height                   = 768;    // as expected by Windows installer
+  VbeModeInfo->Width                    = (UINT16)VESA_WIDTH;   // as expected by Windows installer
+  VbeModeInfo->Height                   = (UINT16)VESA_HEIGHT;  // as expected by Windows installer
   VbeModeInfo->CharCellWidth            = 8;      // used to calculate resolution in text modes
   VbeModeInfo->CharCellHeight           = 16;     // used to calculate resolution in text modes
-
-  //
-  // Center visible image on screen using framebuffer offset.
-  //
-  HorizontalOffsetPx        = (mDisplayInfo.HorizontalResolution - 1024) / 2;
-  VerticalOffsetPx          = (mDisplayInfo.VerticalResolution - 768) / 2 * mDisplayInfo.PixelsPerScanLine;
-  FrameBufferBaseWithOffset = mDisplayInfo.FrameBufferBase
-                                + VerticalOffsetPx * 4      // 4 bytes per pixel
-                                + HorizontalOffsetPx * 4;   // 4 bytes per pixel
 
   //
   // Memory access (banking, windowing, paging).
@@ -145,7 +168,8 @@ ShimVesaInformation (
   VbeModeInfo->NumBanks                 = 1;      // disable memory banking
   VbeModeInfo->BankSizeKB               = 0;      // disable memory banking
   VbeModeInfo->LfbAddress               = (UINT32)FrameBufferBaseWithOffset;            // 32-bit physical address
-  VbeModeInfo->BytesPerScanLineLinear   = (UINT16)mDisplayInfo.PixelsPerScanLine * 4;   // logical bytes in linear modes
+  VbeModeInfo->BytesPerScanLine         = (UINT16)BytesPerScanLine;                     // logical bytes in banked modes
+  VbeModeInfo->BytesPerScanLineLinear   = (UINT16)BytesPerScanLine;                     // logical bytes in linear modes
   VbeModeInfo->NumImagePagesLessOne     = 0;      // disable image paging
   VbeModeInfo->NumImagesLessOneLinear   = 0;      // disable image paging
   VbeModeInfo->WindowPositioningAddress = 0x0;    // force windowing to Function 5h
@@ -183,6 +207,16 @@ ShimVesaInformation (
     return EFI_UNSUPPORTED;
   }
 
+  // Fields used by callers that predate VBE 3.0
+  VbeModeInfo->BlueMaskSize             = VbeModeInfo->BlueMaskSizeLinear;
+  VbeModeInfo->BlueMaskPos              = VbeModeInfo->BlueMaskPosLinear;
+  VbeModeInfo->GreenMaskSize            = VbeModeInfo->GreenMaskSizeLinear;
+  VbeModeInfo->GreenMaskPos             = VbeModeInfo->GreenMaskPosLinear;
+  VbeModeInfo->RedMaskSize              = VbeModeInfo->RedMaskSizeLinear;
+  VbeModeInfo->RedMaskPos               = VbeModeInfo->RedMaskPosLinear;
+  VbeModeInfo->ReservedMaskSize         = VbeModeInfo->ReservedMaskSizeLinear;
+  VbeModeInfo->ReservedMaskPos          = VbeModeInfo->ReservedMaskPosLinear;
+
   //
   // Other.
   //
@@ -214,12 +248,12 @@ IsInt10hHandlerDefined (
 {
   CONST STATIC UINT8    PROTECTIVE_OPCODE_1 = 0xFF;
   CONST STATIC UINT8    PROTECTIVE_OPCODE_2 = 0x00;
-  IVT_ENTRY             *Int10hEntry;
+  volatile IVT_ENTRY    *Int10hEntry;
   EFI_PHYSICAL_ADDRESS  Int10hHandler;
   UINT8                 Opcode;
 
   // Fetch 10h entry in IVT.
-  Int10hEntry = (IVT_ENTRY *)(UINTN)IVT_ADDRESS + 0x10;
+  Int10hEntry = (volatile IVT_ENTRY *)(UINTN)IVT_ADDRESS + 0x10;
   // Convert handler address from real mode segment address to 32bit physical address.
   Int10hHandler = (Int10hEntry->Segment << 4) + Int10hEntry->Offset;
 
@@ -385,17 +419,23 @@ CanWriteAtAddress (
   IN  EFI_PHYSICAL_ADDRESS  Address
   )
 {
-  BOOLEAN   CanWrite;
-  UINT8     *TestPtr;
-  UINT8     OldValue;
+  BOOLEAN         CanWrite;
+  volatile UINT8  *TestPtr;   // volatile, or else the compiler is free to optimize the whole test away
+  UINT8           OldValue;
 
-  TestPtr = (UINT8 *)(Address);
+  TestPtr = (volatile UINT8 *)(UINTN)Address;
   OldValue = *TestPtr;
 
-  *TestPtr = *TestPtr + 1;
-  CanWrite = OldValue != *TestPtr;
+  //
+  // Flush the cache line before reading back as otherwise write-protected
+  // memory could appear writable if it happens to be cached.
+  //
+  *TestPtr = (UINT8)(OldValue + 1);
+  AsmFlushCacheLine ((VOID *)(UINTN)Address);
+  CanWrite = (OldValue != *TestPtr);
 
   *TestPtr = OldValue;
+  AsmFlushCacheLine ((VOID *)(UINTN)Address);
 
   return CanWrite;
 }
@@ -543,6 +583,7 @@ WaitForEnter (
   IN  BOOLEAN   PrintMessage
   )
 {
+  EFI_STATUS      Status;
   EFI_INPUT_KEY   Key;
   UINTN           EventIndex;
 
@@ -553,8 +594,8 @@ WaitForEnter (
   gST->ConIn->Reset (gST->ConIn, FALSE);
   do {
     gBS->WaitForEvent (1, &gST->ConIn->WaitForKey, &EventIndex);
-    gST->ConIn->ReadKeyStroke (gST->ConIn, &Key);
-  } while (Key.UnicodeChar != CHAR_CARRIAGE_RETURN);
+    Status = gST->ConIn->ReadKeyStroke (gST->ConIn, &Key);
+  } while (EFI_ERROR (Status) || (Key.UnicodeChar != CHAR_CARRIAGE_RETURN));
 }
 
 
@@ -608,6 +649,7 @@ ReadConfig (
 
   Context = OpenIniFile (FileContents, FileBytes);
   if (Context == NULL) {
+    FreePool (FileContents);
     return FALSE;
   }
 
@@ -649,9 +691,10 @@ ReadConfig (
   @param[in] ImageHandle    The firmware allocated handle for the EFI image.
   @param[in] SystemTable    A pointer to the EFI System Table.
 
-  @retval EFI_SUCCESS       VGA ROM shim has been installed successfully
-                            or it was found not to be required.
-  @retval other             Some error occured during execution.
+  @retval EFI_SUCCESS       Windows Boot Manager was started and returned
+                            successfully.
+  @retval other             Windows Boot Manager could not be started or
+                            returned an error.
 
 **/
 EFI_STATUS
@@ -662,7 +705,7 @@ UefiMain (
   )
 {
   EFI_PHYSICAL_ADDRESS    Int10hHandlerAddress;
-  IVT_ENTRY               *IvtInt10hHandlerEntry;
+  volatile IVT_ENTRY      *IvtInt10hHandlerEntry;
   IVT_ENTRY               NewInt10hHandlerEntry;
   EFI_PHYSICAL_ADDRESS    IvtAddress;
   EFI_STATUS              Status;
@@ -774,6 +817,7 @@ UefiMain (
           if ((FileInfo->Attribute & EFI_FILE_DIRECTORY) == 0) {
             mLogToFile = TRUE;
           }
+          FreePool (FileInfo);
         }
       }
       FreePool (LogFilePath);
@@ -807,21 +851,38 @@ UefiMain (
   //
   // Windows 7 prefers a 1024x768 resolution.
   //
-  SwitchVideoMode (1024, 768);
+  SwitchVideoMode (VESA_WIDTH, VESA_HEIGHT);
   if (mVerboseMode || mLogToFile) {
     PrintVideoInfo ();
   }
 
-  if (!MatchCurrentResolution (1024, 768)) {
-    PrintError (L"Current display does not seem to support changing to 1024x768 resolution\n");
-    PrintError (L"which is the minimum requirement of Windows 7.\n");
-    PrintError (L"It is likely that Windows might fail to boot even with the handler installed.\n");
-    PrintError (L"Press Enter to try a new 'hack' that will force the display driver to work.\n");
-    PrintError (L"The display might be glitchy but it will be able to provide a workable screen.\n");
-    if (!mSkipErrors) {
-      WaitForEnter (FALSE);
+  if (!MatchCurrentResolution (VESA_WIDTH, VESA_HEIGHT)) {
+    if (IsCurrentResolutionAtLeast (VESA_WIDTH, VESA_HEIGHT)) {
+      //
+      // The whole image fits on screen, eg. 1366x768 and 1440x900 panels
+      // of MacBook Air. Nothing to worry the user about.
+      //
+      PrintDebug (L"Display can not be switched to %ux%u but is big enough to show it centered\n",
+        VESA_WIDTH, VESA_HEIGHT);
+    } else {
+      PrintError (L"Current display does not seem to support changing to %ux%u resolution\n", VESA_WIDTH, VESA_HEIGHT);
+      PrintError (L"which is the minimum requirement of Windows 7.\n");
+      PrintError (L"It is likely that Windows might fail to boot even with the handler installed.\n");
+      PrintError (L"Press Enter to try a new 'hack' that will force the display driver to work.\n");
+      PrintError (L"The display might be glitchy but it will be able to provide a workable screen.\n");
+      if (!mSkipErrors) {
+        WaitForEnter (FALSE);
+      }
     }
-    ForceVideoModeHack (1024, 768);
+
+    //
+    // Clear the whole physical screen while its real size is still known.
+    // Leave it alone in verbose mode so that messages can be read.
+    //
+    if (!mVerboseMode) {
+      ClearScreen ();
+    }
+    ForceVideoModeHack (VESA_WIDTH, VESA_HEIGHT);
   }
 
   //
@@ -884,7 +945,7 @@ UefiMain (
   //
   // Try to point the Int10h vector at shim entry point.
   //
-  IvtInt10hHandlerEntry = (IVT_ENTRY *)IVT_ADDRESS + 0x10;
+  IvtInt10hHandlerEntry = (volatile IVT_ENTRY *)(UINTN)IVT_ADDRESS + 0x10;
   if (!EFI_ERROR (IvtAllocationStatus)) {
     IvtInt10hHandlerEntry->Segment = NewInt10hHandlerEntry.Segment;
     IvtInt10hHandlerEntry->Offset = NewInt10hHandlerEntry.Offset;
@@ -932,10 +993,16 @@ UefiMain (
   if (!EFI_ERROR (Status) && FileExists (mVolumeRoot, LaunchPath)) {
     PrintDebug (L"Found Windows Boot Manager at '%s'\n", LaunchPath);
   } else {
-    PrintError (L"Could not find Windows Boot Manager at '%s'\n", LaunchPath);
+    PrintError (L"Could not find Windows Boot Manager at '%s'\n", (LaunchPath != NULL) ? LaunchPath : L"(unknown)");
     //PrintError (L"Rename the original bootx64.efi from efi\\boot\\ to bootx64.original.efi\n");
     PrintError (L"Press Enter to continue.\n");
     WaitForEnter (FALSE);
+    if (LaunchPath != NULL) {
+      FreePool (LaunchPath);
+      LaunchPath = NULL;
+    }
+    Status = EFI_NOT_FOUND;
+    goto Cleanup;
   }
 
   //
@@ -954,10 +1021,14 @@ UefiMain (
     // waiting will be done by the Lauch method.
   }
 
-  if (LaunchPath != NULL) {
-    Launch (LaunchPath, mVerboseMode ? &WaitForEnterAndStall : NULL);
-    FreePool (LaunchPath);
+  Status = Launch (LaunchPath, mVerboseMode ? &WaitForEnterAndStall : NULL);
+  FreePool (LaunchPath);
+  if (EFI_ERROR (Status) && !mSkipErrors) {
+    PrintError (L"Press Enter to continue.\n");
+    WaitForEnter (FALSE);
   }
+
+  Cleanup:
 
   if (mEfiFilePath != NULL) {
     FreePool (mEfiFilePath);
@@ -973,5 +1044,5 @@ UefiMain (
     mVolumeRoot->Close (mVolumeRoot);
   }
 
-  return EFI_SUCCESS;
+  return Status;
 }

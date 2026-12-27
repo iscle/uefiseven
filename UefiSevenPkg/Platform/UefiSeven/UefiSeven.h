@@ -121,6 +121,8 @@ STATIC CONST  EFI_PHYSICAL_ADDRESS  VGA_ROM_ADDRESS     = 0xC0000;
 STATIC CONST  EFI_PHYSICAL_ADDRESS  IVT_ADDRESS         = 0x00000;
 STATIC CONST  UINTN                 VGA_ROM_SIZE        = 0x10000;
 STATIC CONST  UINTN                 FIXED_MTRR_SIZE     = 0x20000;
+STATIC CONST  UINT32                VESA_WIDTH          = 1024;   // the only resolution the Int10h handler offers,
+STATIC CONST  UINT32                VESA_HEIGHT         = 768;    // as expected by Windows 7
 
 
 #endif

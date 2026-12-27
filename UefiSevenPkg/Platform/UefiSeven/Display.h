@@ -132,6 +132,12 @@ MatchCurrentResolution (
   IN UINTN  Height
   );
 
+BOOLEAN
+IsCurrentResolutionAtLeast (
+  IN UINTN  Width,
+  IN UINTN  Height
+  );
+
 VOID
 SwitchToGraphics (
   IN  BOOLEAN   Force
