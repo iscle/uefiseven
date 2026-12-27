@@ -74,8 +74,10 @@ InterruptHandlerEntry:
 
   DebugLog   StrUnknownFunction
 
-Hang:
-  jmp        Hang
+  cmp        ah, 0x4f
+  je         Unsupported  ; ax=0x014f
+
+  iret                    ; not a VESA function, ignore it like a BIOS would
 
 
 GetInfo:
@@ -129,7 +131,12 @@ GetModeInfo:
 
   DebugLog   StrUnknownMode
 
-  jmp        Hang
+  pop        cx           ; restore registers from stack
+  pop        si
+  pop        ds
+  pop        di
+  pop        es
+  jmp        Unsupported  ; ax=0x014f
 GetKnownModeInfo1:
   push       cs
   pop        ds           ; load the code segment address to DS
@@ -153,28 +160,27 @@ SetMode:
   ;   ES:DI = pointer to VESA_BIOS_EXTENSIONS_CRTC_INFORMATION_BLOCK structure
   ; Outputs:
   ;   AX    = return status
-  push       dx           ; store registers on stack
-  push       ax
+  push       bx           ; store registers on stack
 
   DebugLog   StrEnterSetMode
 
+  and        bx, ~0x8000  ; ignore the request to preserve display memory, we never clear it
   cmp        bx, 0x40f1   ; 0x40f1 mode
-                          ; <15>=0 Clear display memory
+                          ; <15>=x Preserve display memory
                           ; <14>=1 Use linear/flat frame buffer model
                           ; <13:12>=00 Reserved (must be 0)
                           ; <11>=0 Use current default refresh rate
                           ; <10:9>00
                           ; <8:0>=011110001 Mode Number 241 ???
                           ; to identify available modes use sudo hwinfo --framebuffer
+  pop        bx           ; restore registers from stack, does not affect flags
   je         SetKnownMode1
 
   DebugLog   StrUnknownMode
 
-  jmp        Hang
+  jmp        Unsupported  ; ax=0x014f
 SetKnownMode1:
   ; everything is done by the efi shim
-  pop        ax           ; restore registers from stack
-  pop        dx
   jmp        Success      ; ax=0x4f
 
 
@@ -230,17 +236,18 @@ SetModeLegacy:
   ;   We only pretend to do something here, don't set any modes.
   DebugLog   StrEnterSetModeLegacy
 
-  cmp        al, 0x03     ; 80x25 chars @ 720x400x16
-  je         SetKnownModeLegacy1
-  cmp        al, 0x12     ; 80x30 chars @ 640x480x256
-  je         SetKnownModeLegacy2
-  DebugLog   StrUnknownMode
-  jmp        Hang
-SetKnownModeLegacy1:
-  mov        al, 0x30     ; return success value
+  and        al, 0x7f     ; ignore the request to preserve display memory
+  cmp        al, 0x06
+  je         SetModeLegacy6
+  cmp        al, 0x07
+  ja         SetModeLegacyAbove7
+  mov        al, 0x30     ; modes 0-5 and 7, eg. 0x03 = 80x25 chars @ 720x400x16
   jmp        SetModeLegacyDone
-SetKnownModeLegacy2:
-  mov        al, 0x20     ; return success value
+SetModeLegacy6:
+  mov        al, 0x3f
+  jmp        SetModeLegacyDone
+SetModeLegacyAbove7:
+  mov        al, 0x20     ; eg. 0x12 = 80x30 chars @ 640x480x16
 SetModeLegacyDone:
   DebugLog   StrExitSuccess
   iret
