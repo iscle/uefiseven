@@ -1,6 +1,0 @@
-Command references for building UefiSeven:
-
-source ./edksetup.sh
-make -C BaseTools/
-build -a X64 -t GCC -b RELEASE -p UefiSevenPkg/UefiSevenPkg.dsc
-
