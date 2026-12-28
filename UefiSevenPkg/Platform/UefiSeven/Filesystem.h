@@ -16,39 +16,21 @@
 #ifndef __FILESYSTEM_H
 #define __FILESYSTEM_H
 
-
-/**
-  -----------------------------------------------------------------------------
-  Includes.
-  -----------------------------------------------------------------------------
-**/
-
 #include <Uefi.h>
-
-#include <Guid/FileInfo.h>
-
-#include <Protocol/DevicePath.h>
-#include <Protocol/LoadedImage.h>
 #include <Protocol/SimpleFileSystem.h>
 
-#include <Library/BaseLib.h>
-#include <Library/BaseMemoryLib.h>
-#include <Library/DevicePathLib.h>
-#include <Library/MemoryAllocationLib.h>
-#include <Library/PrintLib.h>
-#include <Library/UefiBootServicesTableLib.h>
-#include <Library/UefiLib.h>
+CHAR16 *
+ReplacePathEnding (
+  IN  CONST CHAR16  *FilePath,
+  IN  CHAR16        Separator,
+  IN  CONST CHAR16  *NewEnding
+  );
 
-
-/**
-  -----------------------------------------------------------------------------
-  Exported method signatures.
-  -----------------------------------------------------------------------------
-**/
-
-EFI_FILE_INFO *
-GetFileInfo (
-  IN  EFI_FILE_HANDLE    FileHandle
+EFI_FILE_HANDLE
+FileOpen (
+  IN  EFI_FILE_HANDLE   VolumeRoot,
+  IN  CHAR16            *FilePath,
+  IN  UINT64            OpenMode
   );
 
 BOOLEAN
@@ -57,62 +39,10 @@ FileExists (
   IN  CHAR16            *FilePath
   );
 
-EFI_STATUS
-ChangeExtension (
-  IN  CHAR16  *FilePath,
-  IN  CHAR16  *NewExtension,
-  OUT VOID    **NewFilePath
-  );
-
-EFI_STATUS
-GetFilenameInSameDirectory (
-  IN  CHAR16  *CurrentFilePath,
-  IN  CHAR16  *NewFileName,
-  OUT VOID    **NewFilePath
-  );
-
-CHAR16 *
-GetBaseFilename (
-  IN  CHAR16  *CurrentFilePath
-  );
-
-EFI_STATUS
-FileRead (
-  IN  EFI_FILE_HANDLE   VolumeRoot,
-  IN  CHAR16            *FilePath,
-  OUT VOID              **FileContents,
-  OUT UINTN             *FileBytes
-  );
-
-EFI_STATUS
-Launch (
-  IN  CHAR16  *FilePath,
-  IN  VOID    (*WaitForEnterCallback) (BOOLEAN)
-  );
-
-BOOLEAN
-FileDelete (
+CHAR8 *
+FileReadText (
   IN  EFI_FILE_HANDLE   VolumeRoot,
   IN  CHAR16            *FilePath
   );
-
-BOOLEAN
-FileWrite (
-  IN  EFI_FILE_HANDLE   VolumeRoot,
-  IN  CHAR16            *FilePath,
-  IN  UINT8             *Buffer,
-  IN  UINTN             BufferSize
-  );
-
-
-/**
-  -----------------------------------------------------------------------------
-  Imported global variables.
-  -----------------------------------------------------------------------------
-**/
-
-extern  EFI_HANDLE                  mUefiSevenImage;
-extern  EFI_LOADED_IMAGE_PROTOCOL   *mUefiSevenImageInfo;
-
 
 #endif

@@ -13,20 +13,28 @@
 
 **/
 
-#include "Util.h"
+#ifndef __VGA_ROM_H
+#define __VGA_ROM_H
+
+#include <Uefi.h>
+
+// The only resolution the Int10h handler offers, as expected by Windows 7
+#define VESA_WIDTH    1024
+#define VESA_HEIGHT   768
 
 VOID
-StrToLowercase (
-  IN  CHAR16  *String
-  )
-{
-  CHAR16  *TmpStr;
+ClaimIvt (
+  VOID
+  );
 
-  if (String != NULL) {
-    for (TmpStr = String; *TmpStr != L'\0'; TmpStr++) {
-      if ((*TmpStr >= L'A') && (*TmpStr <= L'Z')) {
-        *TmpStr = (CHAR16)(*TmpStr - L'A' + L'a');
-      }
-    }
-  }
-}
+BOOLEAN
+IsInt10hHandlerDefined (
+  VOID
+  );
+
+EFI_STATUS
+InstallInt10hHandler (
+  VOID
+  );
+
+#endif

@@ -28,10 +28,12 @@
   UefiSeven.c
   Display.c
   Filesystem.c
-  Util.c
+  VgaRom.c
+
+[Sources.X64]
+  Int10hHandler.nasm
 
 [Packages]
-  IntelFrameworkPkg/IntelFrameworkPkg.dec
   MdePkg/MdePkg.dec
   UefiCpuPkg/UefiCpuPkg.dec
   UefiSevenPkg/UefiSevenPkg.dec
@@ -40,7 +42,7 @@
   BaseLib
   BaseMemoryLib
   DevicePathLib
-  IniParsingLib
+  FileHandleLib
   MemoryAllocationLib
   MtrrLib
   PrintLib
@@ -52,12 +54,10 @@
   UefiSevenExtra.uni
 
 [Guids]
-  gEfiFileInfoGuid
   gBcdWindowsBootmgrGuid
 
 [Protocols]
   gEfiGraphicsOutputProtocolGuid        ## CONSUMES
-  gEfiUgaDrawProtocolGuid               ## CONSUMES
   gEfiLegacyRegionProtocolGuid          ## CONSUMES
   gEfiLegacyRegion2ProtocolGuid         ## CONSUMES
   gEfiLoadedImageProtocolGuid           ## CONSUMES

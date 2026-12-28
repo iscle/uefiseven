@@ -25,13 +25,12 @@ Settings can be applied by placing UefiSeven.ini file in the directory containin
 Refer to the sample configuration file for available options.
 
 ## Build instructions
-Requires an [edk2](https://github.com/tianocore/edk2) tree. All packages that were removed from edk2 are included here, so recent versions work as well.
+Requires an [edk2](https://github.com/tianocore/edk2) tree. All files that were removed from edk2 are included here, so recent versions work as well.
 
     git clone https://github.com/iscle/uefiseven
-    (Copy or symlink UefiSevenPkg and IntelFrameworkPkg to the edk2 directory)
+    (Copy or symlink UefiSevenPkg to the edk2 directory)
     source ./edksetup.sh
     make -C BaseTools/
-    ./UefiSevenPkg/Platform/UefiSeven/Int10hHandler.sh ; Regenerate Int10h assembly. Optional
     build -a X64 -t GCC -b RELEASE -p UefiSevenPkg/UefiSevenPkg.dsc
 
 Use `-t GCC5` with edk2-stable202511 and older. The binary is placed in `Build/UefiSeven/RELEASE_GCC/X64/UefiSeven.efi`, rename it to `bootx64.efi`.
