@@ -36,6 +36,13 @@ Requires an [edk2](https://github.com/tianocore/edk2) tree. All files that were 
 Use `-t GCC5` with edk2-stable202511 and older. The binary is placed in `Build/UefiSeven/RELEASE_GCC/X64/UefiSeven.efi`, rename it to `bootx64.efi`.
 
 ## Changes
+### 1.32
+* Remove dead code: disabled logo animation, UGA support that could never work, unused helpers
+* Build the Int10h handler as a part of the module, no need to regenerate a header after changing it
+* Replace the INI parser with a small one. A malformed line no longer makes the whole file ignored, section names do not matter
+* `skiperrors` also skips the prompt shown when Windows Boot Manager is missing or can not be started
+* IntelFrameworkPkg and bundled build configuration are no longer needed
+
 ### 1.31
 * Do not show a warning and wait for Enter on screens that do not support 1024x768 but are bigger than that
 * Show Windows in the center of such screens again instead of the top left corner, and clear the rest of the screen
