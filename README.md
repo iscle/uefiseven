@@ -9,6 +9,9 @@ UefiSeven installs a minimal Int10h handler in the memory before Windows boots u
 
 UefiSeven also contains a hack to enable screen output on hardwares that do not natively support 1024x768 as is needed by Windows Installer.
 On screens that are bigger than that, such as 1366x768 and 1440x900 panels of Early 2015 MacBook Air, Windows is shown in the center of the screen until a native graphics driver is installed.
+UefiSeven also makes Windows 7 accept disks with sectors bigger than 512 bytes, such as SSDs with 4096-byte sectors. The kernel refuses to start from them,
+so this check is skipped in memory if there is such a disk. No files are changed. The EFI partition needs at least 65525 clusters there,
+which is 256 MB with 4096-byte sectors, and has to be created before running Windows Setup.
 Int10h handler comes with a macro, when enabled before compiling, that will enable serial console output which can be used to debug the handler itself.
 
 ## Usage instructions
@@ -36,6 +39,10 @@ Requires an [edk2](https://github.com/tianocore/edk2) tree. All files that were 
 Use `-t GCC5` with edk2-stable202511 and older. The binary is placed in `Build/UefiSeven/RELEASE_GCC/X64/UefiSeven.efi`, rename it to `bootx64.efi`.
 
 ## Changes
+### Unreleased
+* Make it possible to start Windows 7 from disks with sectors bigger than 512 bytes
+* Show the boot animation on screens that do not support 1024x768 but are bigger than that
+
 ### 1.32
 * Remove dead code: disabled logo animation, UGA support that could never work, unused helpers
 * Build the Int10h handler as a part of the module, no need to regenerate a header after changing it

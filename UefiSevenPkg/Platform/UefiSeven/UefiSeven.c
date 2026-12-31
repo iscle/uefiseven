@@ -15,6 +15,7 @@
 
 #include "Display.h"
 #include "Filesystem.h"
+#include "SectorSize.h"
 #include "Util.h"
 #include "Version.h"
 #include "VgaRom.h"
@@ -372,7 +373,9 @@ StartBootManager (
     gBS->Stall (1000 * 1000); // allows to press F8 in time
   }
 
+  AllowLargeSectors ();
   Status = gBS->StartImage (Image, NULL, NULL);
+  UndoAllowLargeSectors ();
   if (EFI_ERROR (Status)) {
     PrintError (L"Unable to start Windows Boot Manager (error: %r)\n", Status);
   }

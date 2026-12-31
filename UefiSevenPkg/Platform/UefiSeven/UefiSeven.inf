@@ -28,6 +28,7 @@
   UefiSeven.c
   Display.c
   Filesystem.c
+  SectorSize.c
   VgaRom.c
 
 [Sources.X64]
@@ -57,6 +58,7 @@
   gBcdWindowsBootmgrGuid
 
 [Protocols]
+  gEfiBlockIoProtocolGuid               ## CONSUMES
   gEfiGraphicsOutputProtocolGuid        ## CONSUMES
   gEfiLegacyRegionProtocolGuid          ## CONSUMES
   gEfiLegacyRegion2ProtocolGuid         ## CONSUMES
