@@ -39,7 +39,7 @@ Requires an [edk2](https://github.com/tianocore/edk2) tree. All files that were 
 Use `-t GCC5` with edk2-stable202511 and older. The binary is placed in `Build/UefiSeven/RELEASE_GCC/X64/UefiSeven.efi`, rename it to `bootx64.efi`.
 
 ## Changes
-### Unreleased
+### 1.33
 * Make it possible to start Windows 7 from disks with sectors bigger than 512 bytes
 * Show the boot animation on screens that do not support 1024x768 but are bigger than that
 
