@@ -247,24 +247,12 @@ FillVbeBlocks (
   VBE_MODE_INFO         *ModeInfo   = &Blocks->ModeInfo;
   UINTN                 Used        = 0;
   UINT32                BytesPerScanLine;
-  UINT32                OffsetX     = 0;
-  UINT32                OffsetY     = 0;
   EFI_PHYSICAL_ADDRESS  ImageBase;
 
   ZeroMem (Blocks, sizeof (*Blocks));
 
-  //
-  // Center the image on screen using framebuffer offset. Screens that are
-  // smaller than the image in a given direction are not offset in it.
-  //
-  if (mDisplayInfo.HorizontalResolution > VESA_WIDTH) {
-    OffsetX = (mDisplayInfo.HorizontalResolution - VESA_WIDTH) / 2;
-  }
-  if (mDisplayInfo.VerticalResolution > VESA_HEIGHT) {
-    OffsetY = (mDisplayInfo.VerticalResolution - VESA_HEIGHT) / 2;
-  }
   BytesPerScanLine  = mDisplayInfo.PixelsPerScanLine * 4;
-  ImageBase         = mDisplayInfo.FrameBufferBase + MultU64x32 (BytesPerScanLine, OffsetY) + OffsetX * 4;
+  ImageBase         = GetImageBase (VESA_WIDTH, VESA_HEIGHT);
 
   //
   // VESA can only describe a linear framebuffer which lies entirely

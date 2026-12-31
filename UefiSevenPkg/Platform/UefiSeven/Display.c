@@ -24,6 +24,15 @@
 
 DISPLAY_INFO  mDisplayInfo;
 
+#define MAX_HACKED_GOPS  8
+
+// Instances altered by ForceVideoModeHack
+STATIC struct {
+  EFI_GRAPHICS_OUTPUT_PROTOCOL              *GOP;
+  EFI_GRAPHICS_OUTPUT_PROTOCOL_QUERY_MODE   QueryMode;    // original one
+} mHackedGops[MAX_HACKED_GOPS];
+STATIC UINTN  mHackedGopCount;
+
 
 /**
   Stores parameters of the current video mode in mDisplayInfo.
@@ -126,12 +135,49 @@ SwitchVideoMode (
 
 
 /**
+  Replacement for QueryMode of graphics adapters which describes the current
+  mode the way ForceVideoModeHack made it look. Others are left as they are.
+
+  Windows Boot Manager and winload look for 1024x768 in the list of modes, what
+  Mode->Info says is not enough for them. If it is not there they carry on
+  without graphics and Windows does not show its boot animation.
+
+**/
+STATIC
+EFI_STATUS
+EFIAPI
+QueryModeHack (
+  IN  EFI_GRAPHICS_OUTPUT_PROTOCOL            *This,
+  IN  UINT32                                  ModeNumber,
+  OUT UINTN                                   *SizeOfInfo,
+  OUT EFI_GRAPHICS_OUTPUT_MODE_INFORMATION    **Info
+  )
+{
+  EFI_STATUS  Status;
+  UINTN       i;
+
+  for (i = 0; i < mHackedGopCount; i++) {
+    if (mHackedGops[i].GOP == This) {
+      Status = mHackedGops[i].QueryMode (This, ModeNumber, SizeOfInfo, Info);
+      if (!EFI_ERROR (Status) && (ModeNumber == This->Mode->Mode)) {
+        CopyMem (*Info, This->Mode->Info, sizeof (**Info));
+      }
+      return Status;
+    }
+  }
+
+  return EFI_INVALID_PARAMETER;
+}
+
+
+/**
   Makes the current video mode look as if it had the specified resolution
   to anyone who asks the graphics adapter about it, which is what makes
-  Windows accept it. The image ends up in the top left corner of the screen.
+  Windows accept it. The image ends up in the center of the screen, or in its
+  top left corner if the screen is smaller than the image.
 
-  Resolution in mDisplayInfo is left intact so that the real size of the screen
-  can still be used to center images on it.
+  Parameters in mDisplayInfo still describe the real screen, except for those
+  that had to be extended to fit the image.
 
   @param[in] Width      Desired screen width.
   @param[in] Height     Desired screen height.
@@ -143,26 +189,90 @@ ForceVideoModeHack (
   IN UINT32  Height
   )
 {
-  EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE   *Mode = mDisplayInfo.GOP->Mode;
+  EFI_HANDLE                          *Handles;
+  UINTN                               HandleCount;
+  EFI_GRAPHICS_OUTPUT_PROTOCOL        *GOP;
+  EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE   *Mode;
   UINT32                              PixelsPerScanLine;
+  UINTN                               ImageSize;
+  UINTN                               i;
 
-  if (Mode->Info->PixelsPerScanLine == 0) {
+  if (mDisplayInfo.PixelsPerScanLine == 0) {
     return;
   }
 
-  // Scan line can not be shorter than the image, use a multiple if it is
-  PixelsPerScanLine = Mode->Info->PixelsPerScanLine;
-  while (PixelsPerScanLine < Width) {
-    PixelsPerScanLine += Mode->Info->PixelsPerScanLine;
+  //
+  // The same screen can be available through more than one instance: console
+  // has its own on some firmwares while Windows only uses those that have
+  // a device path. Find all before changing any as they might share data.
+  //
+  mHackedGops[0].GOP = mDisplayInfo.GOP;
+  mHackedGopCount    = 1;
+  if (!EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiGraphicsOutputProtocolGuid, NULL, &HandleCount, &Handles))) {
+    for (i = 0; (i < HandleCount) && (mHackedGopCount < MAX_HACKED_GOPS); i++) {
+      if (!EFI_ERROR (gBS->HandleProtocol (Handles[i], &gEfiGraphicsOutputProtocolGuid, (VOID **)&GOP))
+        && (GOP != mDisplayInfo.GOP)
+        && (GOP->Mode->FrameBufferBase == mDisplayInfo.FrameBufferBase)
+        )
+      {
+        mHackedGops[mHackedGopCount++].GOP = GOP;
+      }
+    }
+    gBS->FreePool (Handles);
   }
 
-  Mode->Info->HorizontalResolution = Width;
-  Mode->Info->VerticalResolution   = Height;
-  Mode->Info->PixelsPerScanLine    = PixelsPerScanLine;
-  Mode->FrameBufferSize            = (UINTN)PixelsPerScanLine * Height * 4;
+  // Scan line can not be shorter than the image, use a multiple if it is
+  PixelsPerScanLine = mDisplayInfo.PixelsPerScanLine;
+  while (PixelsPerScanLine < Width) {
+    PixelsPerScanLine += mDisplayInfo.PixelsPerScanLine;
+  }
+  ImageSize = (UINTN)PixelsPerScanLine * Height * 4;
 
-  mDisplayInfo.PixelsPerScanLine   = PixelsPerScanLine;
-  mDisplayInfo.FrameBufferSize     = MAX (mDisplayInfo.FrameBufferSize, Mode->FrameBufferSize);
+  mDisplayInfo.PixelsPerScanLine  = PixelsPerScanLine;
+  mDisplayInfo.FrameBufferSize    = MAX (mDisplayInfo.FrameBufferSize, ImageSize);
+
+  for (i = 0; i < mHackedGopCount; i++) {
+    GOP                               = mHackedGops[i].GOP;
+    Mode                              = GOP->Mode;
+    Mode->Info->HorizontalResolution  = Width;
+    Mode->Info->VerticalResolution    = Height;
+    Mode->Info->PixelsPerScanLine     = PixelsPerScanLine;
+    Mode->FrameBufferBase             = GetImageBase (Width, Height);
+    Mode->FrameBufferSize             = ImageSize;
+
+    mHackedGops[i].QueryMode          = GOP->QueryMode;
+    GOP->QueryMode                    = QueryModeHack;
+  }
+  PrintDebug (L"Current mode is reported as %ux%u by %u GOP instance(s)\n", Width, Height, mHackedGopCount);
+}
+
+
+/**
+  Returns the address an image has to be placed at to be in the center of the
+  screen. It is not offset in directions in which the screen is smaller than
+  the image.
+
+  @param[in] Width      Image width.
+  @param[in] Height     Image height.
+
+**/
+EFI_PHYSICAL_ADDRESS
+GetImageBase (
+  IN UINT32  Width,
+  IN UINT32  Height
+  )
+{
+  UINT32  OffsetX = 0;
+  UINT32  OffsetY = 0;
+
+  if (mDisplayInfo.HorizontalResolution > Width) {
+    OffsetX = (mDisplayInfo.HorizontalResolution - Width) / 2;
+  }
+  if (mDisplayInfo.VerticalResolution > Height) {
+    OffsetY = (mDisplayInfo.VerticalResolution - Height) / 2;
+  }
+
+  return mDisplayInfo.FrameBufferBase + ((UINT64)mDisplayInfo.PixelsPerScanLine * OffsetY + OffsetX) * 4;
 }
 
 

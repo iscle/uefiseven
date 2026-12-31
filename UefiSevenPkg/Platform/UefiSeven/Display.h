@@ -50,6 +50,12 @@ ForceVideoModeHack (
   IN UINT32  Height
   );
 
+EFI_PHYSICAL_ADDRESS
+GetImageBase (
+  IN UINT32  Width,
+  IN UINT32  Height
+  );
+
 VOID
 PrintVideoInfo (
   VOID
